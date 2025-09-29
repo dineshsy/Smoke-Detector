@@ -13,7 +13,7 @@ SECRET_KEY = 'django-insecure-(ftl_--+_hqw)@373v6z@n3dwkzk-12inwuyobwysi1h$vs41o
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']  # Allow all hosts for Docker
 
 
 # Application definition
