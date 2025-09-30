@@ -26,7 +26,10 @@ table {
     
 
 {% block navbutton %}
-    <a class="btn btn-primary shadow" data-bs-toggle="modal" href="#addSample" role="button" aria-expanded="false" aria-controls="collapseOne">Upload</a>
+    <div class="d-flex gap-2">
+        <a class="btn btn-success shadow" href="{% url 'live_stream' %}" role="button">Live Camera</a>
+        <a class="btn btn-primary shadow" data-bs-toggle="modal" href="#addSample" role="button" aria-expanded="false" aria-controls="collapseOne">Upload</a>
+    </div>
 {% endblock navbutton %}
     
 

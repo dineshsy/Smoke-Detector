@@ -1,0 +1,301 @@
+{% extends 'common/base.html' %}
+
+{% block title %}
+    <title>Live Camera Detection</title>
+{% endblock title %}
+
+{% block style %}
+<style>
+    .camera-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-top: 2rem;
+    }
+    
+    .video-section {
+        display: flex;
+        gap: 2rem;
+        margin: 2rem 0;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    
+    .video-box {
+        text-align: center;
+        border: 2px solid #ddd;
+        padding: 1rem;
+        border-radius: 8px;
+        background: #f8f9fa;
+    }
+    
+    video, canvas {
+        max-width: 400px;
+        max-height: 300px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+    }
+    
+    .controls {
+        margin: 1rem 0;
+        display: flex;
+        gap: 1rem;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    
+    .btn {
+        padding: 0.5rem 1rem;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 1rem;
+    }
+    
+    .btn-primary {
+        background-color: #007bff;
+        color: white;
+    }
+    
+    .btn-danger {
+        background-color: #dc3545;
+        color: white;
+    }
+    
+    .btn-success {
+        background-color: #28a745;
+        color: white;
+    }
+    
+    .btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    
+    .status {
+        margin: 1rem 0;
+        padding: 0.5rem;
+        border-radius: 4px;
+        text-align: center;
+    }
+    
+    .status.success {
+        background-color: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+    }
+    
+    .status.error {
+        background-color: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+    }
+    
+    .status.info {
+        background-color: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+    }
+</style>
+{% endblock style %}
+
+{% block navbutton %}
+    <a class="btn btn-primary shadow" href="{% url 'index' %}" role="button">Back to Uploads</a>
+{% endblock navbutton %}
+
+{% block body %}
+<div class="container camera-container">
+    <h2>Live Smoke Detection</h2>
+    <p class="text-muted">Use your browser camera for real-time smoke detection</p>
+    
+    <div id="status" class="status info">
+        Click "Start Camera" to begin detection
+    </div>
+    
+    <div class="controls">
+        <button id="startBtn" class="btn btn-primary">Start Camera</button>
+        <button id="stopBtn" class="btn btn-danger" disabled>Stop Camera</button>
+        <button id="toggleDetection" class="btn btn-success" disabled>Start Detection</button>
+    </div>
+    
+    <div class="video-section">
+        <div class="video-box">
+            <h5>Camera Feed</h5>
+            <video id="videoElement" autoplay muted playsinline></video>
+        </div>
+        
+        <div class="video-box">
+            <h5>Detection Results</h5>
+            <canvas id="outputCanvas"></canvas>
+        </div>
+    </div>
+    
+    <!-- Hidden canvas for frame processing -->
+    <canvas id="hiddenCanvas" style="display: none;"></canvas>
+</div>
+
+{% block script %}
+<script>
+    let videoElement = document.getElementById('videoElement');
+    let outputCanvas = document.getElementById('outputCanvas');
+    let hiddenCanvas = document.getElementById('hiddenCanvas');
+    let startBtn = document.getElementById('startBtn');
+    let stopBtn = document.getElementById('stopBtn');
+    let toggleDetection = document.getElementById('toggleDetection');
+    let status = document.getElementById('status');
+    
+    let stream = null;
+    let detectionActive = false;
+    let detectionInterval = null;
+    
+    function updateStatus(message, type = 'info') {
+        status.textContent = message;
+        status.className = `status ${type}`;
+    }
+    
+    async function startCamera() {
+        try {
+            updateStatus('Requesting camera access...', 'info');
+            
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
+                    facingMode: 'user'
+                }
+            });
+            
+            videoElement.srcObject = stream;
+            
+            videoElement.onloadedmetadata = () => {
+                // Set canvas dimensions to match video
+                outputCanvas.width = videoElement.videoWidth || 640;
+                outputCanvas.height = videoElement.videoHeight || 480;
+                hiddenCanvas.width = outputCanvas.width;
+                hiddenCanvas.height = outputCanvas.height;
+                
+                updateStatus('Camera started successfully', 'success');
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                toggleDetection.disabled = false;
+            };
+            
+        } catch (error) {
+            console.error('Error accessing camera:', error);
+            updateStatus('Error accessing camera. Please check permissions.', 'error');
+        }
+    }
+    
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+        
+        videoElement.srcObject = null;
+        stopDetection();
+        
+        updateStatus('Camera stopped', 'info');
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        toggleDetection.disabled = true;
+        toggleDetection.textContent = 'Start Detection';
+    }
+    
+    function startDetection() {
+        if (!stream) {
+            updateStatus('Please start camera first', 'error');
+            return;
+        }
+        
+        detectionActive = true;
+        toggleDetection.textContent = 'Stop Detection';
+        updateStatus('Detection active - Processing frames...', 'success');
+        
+        detectionInterval = setInterval(processFrame, 200); // Process every 200ms (~5 FPS)
+    }
+    
+    function stopDetection() {
+        detectionActive = false;
+        if (detectionInterval) {
+            clearInterval(detectionInterval);
+            detectionInterval = null;
+        }
+        toggleDetection.textContent = 'Start Detection';
+        
+        // Clear output canvas
+        const ctx = outputCanvas.getContext('2d');
+        ctx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+        
+        if (stream) {
+            updateStatus('Detection stopped', 'info');
+        }
+    }
+    
+    async function processFrame() {
+        if (!detectionActive || !videoElement.videoWidth) return;
+        
+        try {
+            // Draw current video frame to hidden canvas
+            const hiddenCtx = hiddenCanvas.getContext('2d');
+            hiddenCtx.drawImage(videoElement, 0, 0, hiddenCanvas.width, hiddenCanvas.height);
+            
+            // Convert to base64
+            const frameData = hiddenCanvas.toDataURL('image/jpeg', 0.8);
+            
+            // Send to backend for processing
+            const response = await fetch('{% url "process_frame" %}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    frame: frameData
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                // Display processed frame
+                const img = new Image();
+                img.onload = function() {
+                    const ctx = outputCanvas.getContext('2d');
+                    ctx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+                    ctx.drawImage(img, 0, 0, outputCanvas.width, outputCanvas.height);
+                };
+                img.src = result.processed_frame;
+                
+                // Update status if detection is working
+                updateStatus('Detection active - Analyzing for cigarettes/smoking...', 'success');
+            } else {
+                console.error('Frame processing error:', result.error);
+                updateStatus(`Detection error: ${result.error}`, 'error');
+            }
+            
+        } catch (error) {
+            console.error('Error processing frame:', error);
+            updateStatus('Error processing frame', 'error');
+        }
+    }
+    
+    // Event listeners
+    startBtn.addEventListener('click', startCamera);
+    stopBtn.addEventListener('click', stopCamera);
+    
+    toggleDetection.addEventListener('click', () => {
+        if (detectionActive) {
+            stopDetection();
+        } else {
+            startDetection();
+        }
+    });
+    
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+        stopCamera();
+    });
+</script>
+{% endblock script %}
+
+{% endblock body %}

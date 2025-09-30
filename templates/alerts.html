@@ -25,7 +25,10 @@ table {
 {% endblock style %}
 
 {% block navbutton %}
-    <button class="btn btn-primary shadow" onclick="sendHome()">Upload</button>
+    <div class="d-flex gap-2">
+        <a class="btn btn-success shadow" href="{% url 'live_stream' %}" role="button">Live Camera</a>
+        <a class="btn btn-primary shadow" href="{% url 'index' %}" role="button">Upload</a>
+    </div>
 {% endblock navbutton %}
     
 
@@ -59,11 +62,6 @@ table {
 </div>
 
 {% block script %}
-<script>
-  function sendHome(){
-    alert("Return to Home page to Upload Samples");
-  }
-</script>
 {% endblock script %}
   
   
